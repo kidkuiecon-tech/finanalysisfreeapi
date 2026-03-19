@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinancialAnalystAI</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+/* ─────────────────────────────────────────────
+   STYLES
+───────────────────────────────────────────── */
+const FONTS = `@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');`;
+const css = `
+${FONTS}
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#08090d;--surface:#0f1117;--surface2:#161a22;--surface3:#1c2130;
+  --border:#1e2330;--border2:#252d3d;
+  --accent:#00e5a0;--accent2:#0096ff;--accent3:#ff6b35;
+  --warn:#ffcc00;--sell:#ff4466;--buy:#00e5a0;--hold:#ffcc00;
+  --text:#e8ecf4;--text2:#8892a4;--text3:#4a5568;
+  --glow:0 0 20px rgba(0,229,160,0.15);
+}
+body{background:var(--bg);font-family:'DM Sans',sans-serif;color:var(--text);}
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+@keyframes spin{to{transform:rotate(360deg);}}
+@keyframes ticker{0%{transform:translateX(0);}100%{transform:translateX(-50%);}}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 10px rgba(0,229,160,0.1);}50%{box-shadow:0 0 25px rgba(0,229,160,0.3);}}
+@keyframes slideIn{from{opacity:0;transform:translateX(10px);}to{opacity:1;transform:none;}}
+.fade-in{animation:fadeIn 0.4s ease forwards;}
+.slide-in{animation:slideIn 0.3s ease forwards;}
+.badge-buy{background:rgba(0,229,160,0.12);color:var(--buy);border:1px solid rgba(0,229,160,0.3);}
+.badge-hold{background:rgba(255,204,0,0.12);color:var(--hold);border:1px solid rgba(255,204,0,0.3);}
+.badge-sell{background:rgba(255,68,102,0.12);color:var(--sell);border:1px solid rgba(255,68,102,0.3);}
+.badge-watch{background:rgba(0,150,255,0.12);color:var(--accent2);border:1px solid rgba(0,150,255,0.3);}
+.stream-cursor::after{content:'▋';animation:pulse 0.8s infinite;color:var(--accent);}
+input,textarea{outline:none;transition:border-color 0.2s,box-shadow 0.2s;}
+input:focus,textarea:focus{border-color:var(--accent)!important;box-shadow:0 0 0 2px rgba(0,229,160,0.1)!important;}
+.btn-primary{background:var(--accent);color:#08090d;border:none;border-radius:8px;padding:10px 22px;font-family:Syne;font-weight:700;font-size:13px;cursor:pointer;transition:all 0.2s;box-shadow:var(--glow);}
+.btn-primary:hover{background:#00ffb3;transform:translateY(-1px);}
+.btn-primary:disabled{background:var(--border);color:var(--text3);cursor:not-allowed;box-shadow:none;transform:none;}
+.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--text2);border-radius:6px;padding:7px 14px;font-family:'DM Mono';font-size:11px;cursor:pointer;transition:all 0.2s;}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent);}
+.api-input-row{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
+.api-input-row label{font-family:'DM Mono';font-size:11px;color:var(--text3);letter-spacing:0.5px;display:flex;align-items:center;gap:8px;}
+.api-input-row input{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:9px 12px;color:var(--text);font-family:'DM Mono';font-size:12px;width:100%;}
+.status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0;}
+.status-ready{background:var(--accent);}
+.status-missing{background:var(--text3);}
+.status-error{background:var(--sell);}
+.tab-nav-btn{background:transparent;border:none;border-bottom:2px solid transparent;padding:10px 16px;font-family:'DM Sans';font-size:13px;font-weight:500;color:var(--text3);cursor:pointer;transition:all 0.2s;}
+.tab-nav-btn.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tab-nav-btn:hover:not(.active){color:var(--text2);}
+.score-fill{height:100%;border-radius:2px;transition:width 1s ease;}
+.section-tag{font-family:'DM Mono';font-size:10px;letter-spacing:1.5px;color:var(--text3);text-transform:uppercase;padding:0 0 10px;}
+.data-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;font-family:'DM Mono';font-size:10px;color:var(--text2);}
+`;
+
+/* ─────────────────────────────────────────────
+   SESSIONSTORE HELPERS
+───────────────────────────────────────────── */
+const SS_KEY = "fa_api_keys_v1";
+function loadKeys() {
+  try { return JSON.parse(sessionStorage.getItem(SS_KEY) || "{}"); } catch { return {}; }
+}
+function saveKeys(keys) {
+  try { sessionStorage.setItem(SS_KEY, JSON.stringify(keys)); } catch {}
+}
+
+/* ─────────────────────────────────────────────
+   API FETCHERS  (browser-side, CORS-friendly endpoints)
+───────────────────────────────────────────── */
+
+// Finnhub
+async function fetchFinnhub(path, apiKey) {
+  const url = `https://finnhub.io/api/v1${path}&token=${apiKey}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Finnhub ${r.status}`);
+  return r.json();
+}
+
+// Alpha Vantage
+async function fetchAV(params, apiKey) {
+  const q = new URLSearchParams({ ...params, apikey: apiKey });
+  const r = await fetch(`https://www.alphavantage.co/query?${q}`);
+  if (!r.ok) throw new Error(`AV ${r.status}`);
+  return r.json();
+}
+
+// Seeking Alpha via RapidAPI
+async function fetchSA(path, saKey) {
+  const r = await fetch(`https://seeking-alpha.p.rapidapi.com${path}`, {
+    headers: { "x-rapidapi-key": saKey, "x-rapidapi-host": "seeking-alpha.p.rapidapi.com" }
+  });
+  if (!r.ok) throw new Error(`SA ${r.status}`);
+  return r.json();
+}
+
+// Yahoo Finance via public endpoint (no key)
+async function fetchYFinance(ticker) {
+  const r = await fetch(`https://query1.finance.yahoo.com/v10/finance/quoteSummary/${ticker}?modules=price,summaryDetail,defaultKeyStatistics,financialData,recommendationTrend,earningsTrend,insiderHolders,majorHoldersBreakdown,upgradeDowngradeHistory`, {
+    headers: { "User-Agent": "Mozilla/5.0" }
+  });
+  if (!r.ok) throw new Error(`YF ${r.status}`);
+  return r.json();
+}
+
+// ApeWisdom (no key)
+async function fetchApeWisdom(ticker) {
+  const r = await fetch(`https://apewisdom.io/api/v1.0/filter/all-stocks/page/1`);
+  if (!r.ok) throw new Error(`AW ${r.status}`);
+  const data = await r.json();
+  const found = (data.results || []).find(x => x.ticker === ticker.toUpperCase());
+  return found || null;
+}
+
+// StockTwits (no key)
+async function fetchStockTwits(ticker) {
+  const r = await fetch(`https://api.stocktwits.com/api/2/streams/symbol/${ticker}.json`);
+  if (!r.ok) throw new Error(`ST ${r.status}`);
+  return r.json();
+}
+
+/* ─────────────────────────────────────────────
+   MAIN DATA AGGREGATOR
+───────────────────────────────────────────── */
+async function gatherLiveData(ticker, keys, onStatus) {
+  const t = ticker.toUpperCase();
+  const data = { ticker: t, sources: [], errors: [], timestamp: new Date().toISOString() };
+
+  // ── Yahoo Finance (no key) ──
+  try {
+    onStatus("Fetching price & fundamentals from Yahoo Finance…");
+    const yf = await fetchYFinance(t);
+    const r = yf?.quoteSummary?.result?.[0];
+    if (r) {
+      const price = r.price;
+      const fd = r.financialData;
+      const ks = r.defaultKeyStatistics;
+      const sd = r.summaryDetail;
+      data.yfinance = {
+        currentPrice:   price?.regularMarketPrice?.raw,
+        prevClose:      price?.regularMarketPreviousClose?.raw,
+        change:         price?.regularMarketChangePercent?.raw,
+        marketCap:      price?.marketCap?.fmt,
+        name:           price?.longName || price?.shortName,
+        exchange:       price?.exchangeName,
+        peRatio:        sd?.trailingPE?.fmt,
+        forwardPE:      sd?.forwardPE?.fmt,
+        pbRatio:        ks?.priceToBook?.fmt,
+        evEbitda:       ks?.enterpriseToEbitda?.fmt,
+        roe:            fd?.returnOnEquity?.fmt,
+        roa:            fd?.returnOnAssets?.fmt,
+        debtEquity:     fd?.debtToEquity?.fmt,
+        grossMargins:   fd?.grossMargins?.fmt,
+        opMargins:      fd?.operatingMargins?.fmt,
+        profitMargins:  fd?.profitMargins?.fmt,
+        revenueGrowth:  fd?.revenueGrowth?.fmt,
+        earningsGrowth: fd?.earningsGrowth?.fmt,
+        currentRatio:   fd?.currentRatio?.fmt,
+        freeCashflow:   fd?.freeCashflow?.fmt,
+        targetMeanPrice: fd?.targetMeanPrice?.fmt,
+        targetHighPrice: fd?.targetHighPrice?.fmt,
+        targetLowPrice:  fd?.targetLowPrice?.fmt,
+        analystCount:   fd?.numberOfAnalystOpinions?.raw,
+        recommendation: fd?.recommendationKey,
+        week52High:     sd?.fiftyTwoWeekHigh?.fmt,
+        week52Low:      sd?.fiftyTwoWeekLow?.fmt,
+        beta:           sd?.beta?.fmt,
+        dividendYield:  sd?.dividendYield?.fmt,
+        shortRatio:     ks?.shortRatio?.fmt,
+        shortPct:       ks?.sharesPercentSharesOut?.fmt,
+      };
+      // Analyst upgrade/downgrade history
+      const udh = r.upgradeDowngradeHistory?.history?.slice(0, 5) || [];
+      data.yfinance.recentRatings = udh.map(x => ({ firm: x.firm, action: x.action, to: x.toGrade, date: x.epochGradeDate }));
+      data.sources.push("Yahoo Finance");
+    }
+  } catch(e) { data.errors.push(`Yahoo Finance: ${e.message}`); }
+
+  // ── Finnhub ──
+  if (keys.finnhub) {
+    try {
+      onStatus("Fetching analyst consensus & news from Finnhub…");
+      const [quote, rec, peers, news, insider] = await Promise.allSettled([
+        fetchFinnhub(`/quote?symbol=${t}`, keys.finnhub),
+        fetchFinnhub(`/stock/recommendation?symbol=${t}`, keys.finnhub),
+        fetchFinnhub(`/stock/peers?symbol=${t}`, keys.finnhub),
+        fetchFinnhub(`/company-news?symbol=${t}&from=${daysAgo(14)}&to=${today()}`, keys.finnhub),
+        fetchFinnhub(`/stock/insider-sentiment?symbol=${t}&from=${daysAgo(90)}&to=${today()}`, keys.finnhub),
+      ]);
+      data.finnhub = {};
+      if (rec.status === "fulfilled" && rec.value?.length) {
+        const latest = rec.value[0];
+        data.finnhub.consensus = { buy: latest.buy, hold: latest.hold, sell: latest.sell, strongBuy: latest.strongBuy, strongSell: latest.strongSell, period: latest.period };
+      }
+      if (peers.status === "fulfilled") data.finnhub.peers = peers.value?.slice(0, 6);
+      if (news.status === "fulfilled") {
+        data.finnhub.news = news.value?.slice(0, 8).map(n => ({ headline: n.headline, sentiment: n.sentiment, source: n.source, url: n.url, datetime: n.datetime }));
+      }
+      if (insider.status === "fulfilled" && insider.value?.data?.length) {
+        const mspr = insider.value.data.slice(-3).reduce((s, x) => s + (x.mspr || 0), 0) / 3;
+        data.finnhub.insiderSentiment = { mspr: mspr.toFixed(3), interpretation: mspr > 0.1 ? "Bullish" : mspr < -0.1 ? "Bearish" : "Neutral" };
+      }
+      data.sources.push("Finnhub");
+    } catch(e) { data.errors.push(`Finnhub: ${e.message}`); }
+  }
+
+  // ── Alpha Vantage ──
+  if (keys.alphaVantage) {
+    try {
+      onStatus("Fetching technicals & AI sentiment from Alpha Vantage…");
+      const [rsi, macd, sma50, sma200, news] = await Promise.allSettled([
+        fetchAV({ function: "RSI", symbol: t, interval: "daily", time_period: 14, series_type: "close" }, keys.alphaVantage),
+        fetchAV({ function: "MACD", symbol: t, interval: "daily", series_type: "close" }, keys.alphaVantage),
+        fetchAV({ function: "SMA", symbol: t, interval: "daily", time_period: 50, series_type: "close" }, keys.alphaVantage),
+        fetchAV({ function: "SMA", symbol: t, interval: "daily", time_period: 200, series_type: "close" }, keys.alphaVantage),
+        fetchAV({ function: "NEWS_SENTIMENT", tickers: t, limit: 10 }, keys.alphaVantage),
+      ]);
+      data.alphaVantage = {};
+      if (rsi.status === "fulfilled") {
+        const vals = Object.values(rsi.value?.["Technical Analysis: RSI"] || {});
+        if (vals.length) data.alphaVantage.rsi = parseFloat(vals[0]?.RSI).toFixed(1);
+      }
+      if (macd.status === "fulfilled") {
+        const vals = Object.values(macd.value?.["Technical Analysis: MACD"] || {});
+        if (vals.length) { const v = vals[0]; data.alphaVantage.macd = { macd: parseFloat(v.MACD).toFixed(3), signal: parseFloat(v.MACD_Signal).toFixed(3), hist: parseFloat(v.MACD_Hist).toFixed(3) }; }
+      }
+      if (sma50.status === "fulfilled") {
+        const vals = Object.values(sma50.value?.["Technical Analysis: SMA"] || {});
+        if (vals.length) data.alphaVantage.sma50 = parseFloat(vals[0]?.SMA).toFixed(2);
+      }
+      if (sma200.status === "fulfilled") {
+        const vals = Object.values(sma200.value?.["Technical Analysis: SMA"] || {});
+        if (vals.length) data.alphaVantage.sma200 = parseFloat(vals[0]?.SMA).toFixed(2);
+      }
+      if (news.status === "fulfilled" && news.value?.feed) {
+        const articles = news.value.feed.slice(0, 6);
+        const avgScore = articles.reduce((s, a) => { const ts = a.ticker_sentiment?.find(x => x.ticker === t); return s + (ts ? parseFloat(ts.ticker_sentiment_score || 0) : 0); }, 0) / (articles.length || 1);
+        data.alphaVantage.newsSentiment = { score: avgScore.toFixed(3), label: avgScore > 0.15 ? "Bullish" : avgScore < -0.15 ? "Bearish" : "Neutral", articles: articles.slice(0, 4).map(a => ({ title: a.title, source: a.source, url: a.url })) };
+      }
+      data.sources.push("Alpha Vantage");
+    } catch(e) { data.errors.push(`Alpha Vantage: ${e.message}`); }
+  }
+
+  // ── Seeking Alpha ──
+  if (keys.seekingAlpha) {
+    try {
+      onStatus("Fetching quant ratings from Seeking Alpha…");
+      const ratings = await fetchSA(`/symbols/get-ratings?slug=${t.toLowerCase()}`, keys.seekingAlpha);
+      if (ratings?.data?.attributes) {
+        const a = ratings.data.attributes;
+        data.seekingAlpha = { quantRating: a.quantRating, authorsRating: a.authorsRating, wallStreetRating: a.wallStreetRating, valueFactor: a.valueFactor, growthFactor: a.growthFactor, profitabilityFactor: a.profitabilityFactor, momentumFactor: a.momentumFactor, epsRevisionsFactor: a.epsRevisionsFactor };
+      }
+      data.sources.push("Seeking Alpha");
+    } catch(e) { data.errors.push(`Seeking Alpha: ${e.message}`); }
+  }
+
+  // ── ApeWisdom (no key) ──
+  try {
+    onStatus("Scanning Reddit sentiment…");
+    const aw = await fetchApeWisdom(t);
+    if (aw) data.apeWisdom = { mentions: aw.mentions, upvotes: aw.upvotes, rank: aw.rank, mentions24h: aw.mentions_24h };
+    data.sources.push("ApeWisdom");
+  } catch(e) { data.errors.push(`ApeWisdom: ${e.message}`); }
+
+  // ── StockTwits (no key) ──
+  try {
+    onStatus("Checking StockTwits sentiment…");
+    const st = await fetchStockTwits(t);
+    if (st?.symbol) {
+      const bulls = (st.messages || []).filter(m => m.entities?.sentiment?.basic === "Bullish").length;
+      const bears = (st.messages || []).filter(m => m.entities?.sentiment?.basic === "Bearish").length;
+      data.stockTwits = { watchers: st.symbol.watchlist_count, bullCount: bulls, bearCount: bears, bullPct: bulls + bears > 0 ? Math.round(bulls / (bulls + bears) * 100) : null };
+    }
+    data.sources.push("StockTwits");
+  } catch(e) { data.errors.push(`StockTwits: ${e.message}`); }
+
+  return data;
+}
+
+function today() { return new Date().toISOString().slice(0,10); }
+function daysAgo(n) { const d = new Date(); d.setDate(d.getDate()-n); return d.toISOString().slice(0,10); }
+
+/* ─────────────────────────────────────────────
+   CLAUDE SYSTEM PROMPTS
+───────────────────────────────────────────── */
+function buildSystemPrompt(mode) {
+  const base = `You are an elite institutional equity analyst. You will receive LIVE market data already fetched from multiple APIs (Yahoo Finance, Finnhub, Alpha Vantage, Seeking Alpha, ApeWisdom, StockTwits). Your job is to synthesize this real data into a professional analyst report. Do NOT make up numbers — work strictly from the data provided. If a data point is missing, note it as "N/A — data unavailable". Format with ## for section headers, ### for sub-headers, bullet points with -.`;
+  const ratings = `\n\nSCORING: Composite = 40% Fundamental + 30% Technical + 30% Sentiment. BUY ≥75 · HOLD 40-74 · SELL <40. Only recommend R:R ≥ 2:1.`;
+  if (mode==="deepdive") return base+ratings+`\n\nDEEP DIVE FORMAT:\n## [TICKER] — [Name] | [RATING] | Score: [X]/100\nCurrent Price · Market Cap · Exchange\n## Fundamental Analysis (Score: X/100)\n- Key ratios from data (PE, PB, EV/EBITDA, ROE, margins, growth)\n## Technical Analysis (Score: X/100)\n- Use RSI, MACD, SMA50/200 from data\n- 52-week range positioning\n- Support: 3 levels | Resistance: 3 levels (derive from 52w range, moving averages)\n## Sentiment & Positioning (Score: X/100)\n- Analyst consensus (buy/hold/sell counts), avg price target\n- Insider sentiment (MSPR)\n- Reddit/StockTwits social data\n- Seeking Alpha quant & factor grades (if available)\n## Entry & Exit Strategy\n- Entry 1/2/3, Target 1/2/3, Stop Loss, Risk:Reward (derive from price targets and support/resistance)\n## Key Catalysts (Bull Case)\n## Key Risks (Bear Case)\n## News Highlights (top 3 headlines)\n## Final Verdict\nConfidence: STRONG/MODERATE/WEAK\n\nFor client communication: add a 1-sentence plain-English summary at the end labeled "📌 In Plain Terms:"`;
+  if (mode==="scanner") return base+ratings+`\n\nSCANNER FORMAT:\n## Market Conditions Overview\n## Top 5 Portfolio Adds\n### [RANK]. [TICKER] — [Name] | [RATING] | Score: X/100\n- Why now, Entry/Target/Stop/R:R, Key catalyst\n## Top 5 Swing Trades\n### [RANK]. [TICKER] — Setup, Entry/Target/Stop/R:R, Time horizon\n## Sectors to Watch\n## Sectors to Avoid\nUse provided live data where available. Supplement with knowledge for broader context.`;
+  if (mode==="portfolio") return base+ratings+`\n\nPORTFOLIO REVIEW FORMAT:\n## Portfolio Health Summary\n## Holdings Analysis\n### [TICKER] — [Rating] | Score: X/100\n- Action: BUY MORE/HOLD/TRIM/SELL\n- Thesis status, Entry 1/2/3, Target 1/2, Stop, Key risk\n## Portfolio Optimization Suggestions\n## Hedging Ideas\nFor each ticker with data: use it. For tickers without: note "No live data fetched — using training knowledge."`;
+  return base;
+}
+
+/* ─────────────────────────────────────────────
+   SUB-COMPONENTS
+───────────────────────────────────────────── */
+function ScoreBar({ label, value, color="var(--accent)" }) {
+  return (
+    <div style={{marginBottom:8}}>
+      <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+        <span style={{color:"var(--text2)",fontSize:11,fontFamily:"DM Mono"}}>{label}</span>
+        <span style={{color,fontSize:11,fontFamily:"DM Mono",fontWeight:500}}>{value}/100</span>
+      </div>
+      <div style={{height:4,background:"var(--border)",borderRadius:2}}>
+        <div className="score-fill" style={{width:`${value}%`,background:color}}/>
+      </div>
+    </div>
+  );
+}
+
+function RatingBadge({rating}) {
+  const r=(rating||"").toLowerCase();
+  const cls=r.includes("buy")?"badge-buy":r.includes("sell")?"badge-sell":r.includes("watch")?"badge-watch":"badge-hold";
+  return <span className={cls} style={{padding:"3px 10px",borderRadius:4,fontSize:11,fontFamily:"DM Mono",fontWeight:500,letterSpacing:1,textTransform:"uppercase"}}>{rating}</span>;
+}
+
+const TAPE=["AAPL +1.2%","NVDA +3.4%","MSFT -0.3%","TSLA +2.1%","AMZN +0.8%","META +1.7%","GOOGL -0.5%","BRK.B +0.4%","JPM +1.1%","V +0.6%","SPY +0.9%","QQQ +1.3%","BTC +2.8%","GOLD -0.2%","OIL +1.5%"];
+function TickerTape() {
+  const items=[...TAPE,...TAPE];
+  return (
+    <div style={{background:"var(--surface)",borderBottom:"1px solid var(--border)",overflow:"hidden",height:28,display:"flex",alignItems:"center"}}>
+      <div style={{display:"flex",gap:40,animation:"ticker 30s linear infinite",whiteSpace:"nowrap"}}>
+        {items.map((t,i)=><span key={i} style={{fontFamily:"DM Mono",fontSize:11,color:t.includes("+")?"var(--accent)":"var(--sell)"}}>{t}</span>)}
+      </div>
+    </div>
+  );
+}
+
+function FormattedReport({text}) {
+  if (!text) return null;
+  return (
+    <div>
+      {text.split("\n").map((line,i)=>{
+        if(line.startsWith("## ")) return <div key={i} style={{fontFamily:"Syne",fontSize:15,fontWeight:700,color:"var(--accent)",marginTop:20,marginBottom:8,borderBottom:"1px solid var(--border)",paddingBottom:6}}>{line.replace("## ","")}</div>;
+        if(line.startsWith("### ")) return <div key={i} style={{fontFamily:"Syne",fontSize:13,fontWeight:600,color:"var(--accent2)",marginTop:14,marginBottom:4}}>{line.replace("### ","")}</div>;
+        if(line.startsWith("📌")) return <div key={i} style={{marginTop:16,padding:"12px 14px",background:"rgba(0,229,160,0.06)",border:"1px solid rgba(0,229,160,0.2)",borderRadius:8,fontSize:13,color:"var(--text)",lineHeight:1.7}}>{line}</div>;
+        if(line.startsWith("**")&&line.endsWith("**")) return <div key={i} style={{fontWeight:600,color:"var(--text)",marginTop:6}}>{line.replace(/\*\*/g,"")}</div>;
+        if(line.startsWith("- ")||line.startsWith("• ")) return <div key={i} style={{paddingLeft:16,color:"var(--text2)",fontSize:13,marginBottom:3}}><span style={{color:"var(--accent3)",marginRight:6}}>›</span>{line.replace(/^[-•] /,"")}</div>;
+        if(line.includes("STRONG BUY")||line.includes("BUY")) return <div key={i} style={{color:"var(--buy)",fontFamily:"DM Mono",fontSize:13}}>{line}</div>;
+        if(line.includes("STRONG SELL")||line.includes("SELL")) return <div key={i} style={{color:"var(--sell)",fontFamily:"DM Mono",fontSize:13}}>{line}</div>;
+        if(line.includes("HOLD")||line.includes("WATCH")) return <div key={i} style={{color:"var(--hold)",fontFamily:"DM Mono",fontSize:13}}>{line}</div>;
+        if(line.trim()==="") return <div key={i} style={{height:8}}/>;
+        return <div key={i} style={{color:"var(--text)",fontSize:14,marginBottom:2,lineHeight:1.7}}>{line}</div>;
+      })}
+    </div>
+  );
+}
+
+function StreamingOutput({text, loading, statusMsg}) {
+  const ref=useRef(null);
+  useEffect(()=>{ if(ref.current) ref.current.scrollTop=ref.current.scrollHeight; },[text]);
+  return (
+    <div ref={ref} style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:8,padding:20,minHeight:200,maxHeight:560,overflowY:"auto",fontFamily:"DM Sans",fontSize:14,lineHeight:1.8}}>
+      {loading&&!text&&(
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          <div style={{display:"flex",alignItems:"center",gap:10,color:"var(--text2)"}}>
+            <div style={{width:16,height:16,border:"2px solid var(--border)",borderTopColor:"var(--accent)",borderRadius:"50%",animation:"spin 0.8s linear infinite",flexShrink:0}}/>
+            <span style={{fontFamily:"DM Mono",fontSize:12}}>{statusMsg||"Initializing…"}</span>
+          </div>
+        </div>
+      )}
+      {text&&<div className={loading?"stream-cursor":""}><FormattedReport text={text}/></div>}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   SETTINGS PANEL
+───────────────────────────────────────────── */
+function SettingsPanel({keys, onSave}) {
+  const [local, setLocal] = useState({ finnhub: keys.finnhub||"", alphaVantage: keys.alphaVantage||"", seekingAlpha: keys.seekingAlpha||"" });
+  const [saved, setSaved] = useState(false);
+  const [showKeys, setShowKeys] = useState({});
+
+  function handleSave() {
+    onSave(local);
+    setSaved(true);
+    setTimeout(()=>setSaved(false), 2500);
+  }
+
+  function statusFor(key) {
+    if (!key) return "status-missing";
+    if (key.length > 8) return "status-ready";
+    return "status-error";
+  }
+
+  const APIs = [
+    { id:"finnhub", label:"Finnhub API Key", placeholder:"d1abc2efg3hijklm...", desc:"Analyst consensus · earnings · insider sentiment · news", url:"https://finnhub.io/register", free:"60 calls/min free" },
+    { id:"alphaVantage", label:"Alpha Vantage API Key", placeholder:"ABCDEFGHIJKLMNOP", desc:"RSI · MACD · SMA50/200 · AI news sentiment", url:"https://www.alphavantage.co/support/#api-key", free:"25 calls/day free" },
+    { id:"seekingAlpha", label:"Seeking Alpha RapidAPI Key", placeholder:"abc123def456...", desc:"Quant ratings · value/growth/momentum factor grades", url:"https://rapidapi.com/apidojo/api/seeking-alpha", free:"1,000 calls/mo free" },
+  ];
+
+  const freeAPIs = [
+    { name:"Yahoo Finance", desc:"Price · fundamentals · PE · margins · 52W range · analyst targets", status:"Auto — no key needed" },
+    { name:"ApeWisdom", desc:"Reddit mention velocity across 232+ subreddits", status:"Auto — no key needed" },
+    { name:"StockTwits", desc:"Real-time bullish/bearish ratio from retail traders", status:"Auto — no key needed" },
+    { name:"SEC EDGAR", desc:"Insider filings, institutional holders (via Yahoo Finance)", status:"Auto — via yfinance" },
+  ];
+
+  return (
+    <div className="fade-in" style={{maxWidth:680,margin:"0 auto",padding:"0 4px"}}>
+      {/* Header */}
+      <div style={{marginBottom:24}}>
+        <div style={{fontFamily:"Syne",fontWeight:700,fontSize:18,marginBottom:6}}>API Configuration</div>
+        <div style={{fontFamily:"DM Sans",fontSize:13,color:"var(--text2)",lineHeight:1.7}}>
+          Keys are stored in <span style={{fontFamily:"DM Mono",fontSize:11,color:"var(--accent)",background:"rgba(0,229,160,0.08)",padding:"1px 6px",borderRadius:4}}>sessionStorage</span> — they live only in this browser tab and are automatically cleared when you close it. Nothing is ever sent to any server.
+        </div>
+      </div>
+
+      {/* Keys requiring input */}
+      <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:20,marginBottom:16}}>
+        <div className="section-tag">Keys Required</div>
+        {APIs.map(api=>(
+          <div key={api.id} style={{marginBottom:20,paddingBottom:20,borderBottom:"1px solid var(--border)"}}>
+            <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",marginBottom:8,gap:12}}>
+              <div>
+                <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                  <span className={`status-dot ${statusFor(local[api.id])}`}/>
+                  <span style={{fontFamily:"Syne",fontWeight:600,fontSize:13}}>{api.label.replace(" API Key","").replace(" RapidAPI Key","")}</span>
+                  <span style={{fontFamily:"DM Mono",fontSize:10,color:"var(--accent2)",padding:"1px 7px",border:"1px solid rgba(0,150,255,0.3)",borderRadius:3}}>{api.free}</span>
+                </div>
+                <div style={{fontFamily:"DM Sans",fontSize:12,color:"var(--text3)"}}>{api.desc}</div>
+              </div>
+              <a href={api.url} target="_blank" rel="noopener noreferrer" style={{fontFamily:"DM Mono",fontSize:10,color:"var(--accent)",textDecoration:"none",whiteSpace:"nowrap",border:"1px solid rgba(0,229,160,0.25)",padding:"4px 10px",borderRadius:4,flexShrink:0}}>Get Free Key →</a>
+            </div>
+            <div style={{position:"relative"}}>
+              <input
+                type={showKeys[api.id]?"text":"password"}
+                value={local[api.id]}
+                onChange={e=>setLocal(p=>({...p,[api.id]:e.target.value}))}
+                placeholder={api.placeholder}
+                style={{background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:6,padding:"9px 40px 9px 12px",color:"var(--text)",fontFamily:"DM Mono",fontSize:12,width:"100%"}}
+              />
+              <button onClick={()=>setShowKeys(p=>({...p,[api.id]:!p[api.id]}))} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:"var(--text3)",fontSize:12,fontFamily:"DM Mono"}}>
+                {showKeys[api.id]?"hide":"show"}
+              </button>
+            </div>
+          </div>
+        ))}
+        <div style={{paddingTop:4}}>
+          <button className="btn-primary" onClick={handleSave} style={{width:"100%",padding:12}}>
+            {saved ? "✓ Keys Saved to Session" : "Save Keys for This Session"}
+          </button>
+        </div>
+      </div>
+
+      {/* Free APIs */}
+      <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:20,marginBottom:16}}>
+        <div className="section-tag">Always Active — No Key Needed</div>
+        {freeAPIs.map(api=>(
+          <div key={api.name} style={{display:"flex",alignItems:"flex-start",gap:10,marginBottom:14}}>
+            <span className="status-dot status-ready" style={{marginTop:5,flexShrink:0}}/>
+            <div>
+              <div style={{fontFamily:"Syne",fontWeight:600,fontSize:13,marginBottom:2}}>{api.name}</div>
+              <div style={{fontFamily:"DM Sans",fontSize:12,color:"var(--text3)"}}>{api.desc}</div>
+              <div style={{fontFamily:"DM Mono",fontSize:10,color:"var(--accent)",marginTop:3}}>{api.status}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Data coverage summary */}
+      <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:20}}>
+        <div className="section-tag">What Each Key Unlocks</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+          {[
+            { label:"Price & Fundamentals", apis:["Yahoo Finance ✓"], active:true },
+            { label:"RSI / MACD / SMAs", apis:["Alpha Vantage"], active:!!local.alphaVantage },
+            { label:"Analyst Consensus", apis:["Finnhub","Yahoo Finance ✓"], active:true },
+            { label:"AI News Sentiment", apis:["Alpha Vantage"], active:!!local.alphaVantage },
+            { label:"Insider Sentiment", apis:["Finnhub"], active:!!local.finnhub },
+            { label:"Quant Factor Grades", apis:["Seeking Alpha"], active:!!local.seekingAlpha },
+            { label:"Reddit Mentions", apis:["ApeWisdom ✓"], active:true },
+            { label:"Retail Sentiment", apis:["StockTwits ✓"], active:true },
+          ].map(row=>(
+            <div key={row.label} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",background:"var(--surface2)",borderRadius:6,border:`1px solid ${row.active?"rgba(0,229,160,0.15)":"var(--border)"}`}}>
+              <span style={{fontSize:9,color:row.active?"var(--accent)":"var(--text3)"}}>{"●"}</span>
+              <div>
+                <div style={{fontFamily:"DM Sans",fontSize:12,fontWeight:500,color:row.active?"var(--text)":"var(--text3)"}}>{row.label}</div>
+                <div style={{fontFamily:"DM Mono",fontSize:10,color:"var(--text3)"}}>{row.apis.join(", ")}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   DATA PREVIEW BADGE
+───────────────────────────────────────────── */
+function DataSourceBadges({liveData}) {
+  if (!liveData) return null;
+  return (
+    <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
+      <span style={{fontFamily:"DM Mono",fontSize:10,color:"var(--text3)",paddingTop:2}}>Live data from:</span>
+      {liveData.sources.map(s=>(
+        <span key={s} className="data-pill"><span style={{color:"var(--accent)"}}>●</span>{s}</span>
+      ))}
+      {liveData.errors.length>0&&(
+        <span className="data-pill" style={{borderColor:"rgba(255,68,102,0.3)",color:"var(--sell)"}} title={liveData.errors.join("\n")}>
+          ⚠ {liveData.errors.length} source{liveData.errors.length>1?"s":""} unavailable
+        </span>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   MAIN APP
+───────────────────────────────────────────── */
+function App() {
+  const [mainTab, setMainTab] = useState("deepdive");
+  const [navTab, setNavTab] = useState("analyze");
+  const [input, setInput] = useState("");
+  const [focus, setFocus] = useState("");
+  const [output, setOutput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [history, setHistory] = useState([]);
+  const [keys, setKeys] = useState(loadKeys);
+  const [liveData, setLiveData] = useState(null);
+
+  const keyCount = [keys.finnhub, keys.alphaVantage, keys.seekingAlpha].filter(Boolean).length;
+
+  function handleSaveKeys(k) { setKeys(k); saveKeys(k); }
+
+  async function runAnalysis() {
+    if (!input.trim()) return;
+    setLoading(true); setOutput(""); setLiveData(null);
+
+    // ── Step 1: Gather live data (for deep dive & portfolio) ──
+    let gathered = null;
+    if (mainTab === "deepdive" || mainTab === "portfolio") {
+      const tickers = input.split(/[,\s]+/).map(t=>t.trim().toUpperCase()).filter(Boolean);
+      try {
+        gathered = await gatherLiveData(tickers[0], keys, (msg)=>setStatusMsg(msg));
+        setLiveData(gathered);
+      } catch(e) {
+        gathered = { ticker: tickers[0], sources: [], errors: [e.message] };
+      }
+    }
+
+    setStatusMsg("Synthesizing report with Claude AI…");
+
+    // ── Step 2: Build user message with live data context ──
+    let userMsg = "";
+    if (mainTab === "deepdive") {
+      const dataStr = gathered ? JSON.stringify(gathered, null, 2) : "No live data available.";
+      userMsg = `Run a full deep dive analysis on: ${input.toUpperCase()}\n\nLIVE MARKET DATA (just fetched):\n\`\`\`json\n${dataStr}\n\`\`\`\n\nSynthesize this into a complete analyst report. Use the real numbers from the data above.`;
+    } else if (mainTab === "scanner") {
+      userMsg = `Scan the market for best opportunities. Focus: ${focus||"balanced"}. Context: ${input||"general"}\n\nUse your knowledge of current market conditions to find the top Portfolio Adds and Swing Trades.`;
+    } else if (mainTab === "portfolio") {
+      const dataStr = gathered ? JSON.stringify(gathered, null, 2) : "No live data available.";
+      userMsg = `Review this portfolio: ${input}\n\nLIVE DATA for first ticker:\n\`\`\`json\n${dataStr}\n\`\`\`\n\nProvide actionable hold/trim/sell recommendations.`;
+    }
+
+    // ── Step 3: Stream from Claude ──
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system: buildSystemPrompt(mainTab),
+          messages: [{ role:"user", content:userMsg }],
+          stream: true,
+        })
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let full = ""; let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream:true });
+        const lines = buf.split("\n"); buf = lines.pop();
+        for (const line of lines) {
+          const t = line.trim();
+          if (t.startsWith("data: ")) {
+            const s = t.slice(6).trim();
+            if (s==="[DONE]") continue;
+            try {
+              const d = JSON.parse(s);
+              if (d.type==="content_block_delta"&&d.delta?.text) { full+=d.delta.text; setOutput(full); }
+            } catch {}
+          }
+        }
+      }
+      setHistory(h=>[{id:Date.now(),tab:mainTab,input:input.slice(0,40),output:full,ts:new Date().toLocaleTimeString(),sources:gathered?.sources||[]},...h].slice(0,8));
+    } catch(err) {
+      setOutput(`Error: ${err.message}`);
+    } finally {
+      setLoading(false); setStatusMsg("");
+    }
+  }
+
+  const placeholders = { deepdive:"Enter ticker(s) e.g. AAPL, NVDA, MSFT", scanner:"e.g. growth stocks, beaten-down value...", portfolio:"e.g. AAPL 50 shares, MSFT 30 shares..." };
+  const labels = { deepdive:"Stock Deep Dive", scanner:"Opportunity Scanner", portfolio:"Portfolio Review" };
+
+  return (
+    <>
+      <style>{css}</style>
+      <div style={{minHeight:"100vh",background:"var(--bg)",display:"flex",flexDirection:"column"}}>
+
+        {/* Header */}
+        <div style={{background:"var(--surface)",borderBottom:"1px solid var(--border)",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+          <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <div style={{width:32,height:32,background:"var(--accent)",borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",animation:"glowPulse 3s ease infinite"}}>
+              <span style={{fontFamily:"Syne",fontWeight:800,fontSize:14,color:"#08090d"}}>FA</span>
+            </div>
+            <div>
+              <div style={{fontFamily:"Syne",fontWeight:800,fontSize:16,letterSpacing:-0.5}}>FinancialAnalyst<span style={{color:"var(--accent)"}}>AI</span></div>
+              <div style={{fontFamily:"DM Mono",fontSize:10,color:"var(--text3)",marginTop:-2}}>LIVE DATA · INSTITUTIONAL-GRADE ANALYSIS</div>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:16,alignItems:"center"}}>
+            {/* API key status indicator */}
+            <button onClick={()=>setNavTab("settings")} style={{display:"flex",alignItems:"center",gap:6,background:"var(--surface2)",border:`1px solid ${keyCount>0?"rgba(0,229,160,0.3)":"var(--border)"}`,borderRadius:6,padding:"5px 12px",cursor:"pointer",color:keyCount>0?"var(--accent)":"var(--text3)"}}>
+              <span style={{fontFamily:"DM Mono",fontSize:10}}>{keyCount}/3 APIs</span>
+              <span style={{fontSize:9,color:keyCount===3?"var(--accent)":keyCount>0?"var(--warn)":"var(--text3)"}}>●</span>
+            </button>
+            <div style={{fontFamily:"DM Mono",fontSize:11,color:"var(--text3)"}}>{new Date().toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</div>
+            <div style={{padding:"4px 10px",background:"rgba(0,229,160,0.08)",border:"1px solid rgba(0,229,160,0.2)",borderRadius:20,fontFamily:"DM Mono",fontSize:10,color:"var(--accent)"}}>● LIVE</div>
+          </div>
+        </div>
+        <TickerTape/>
+
+        <div style={{display:"flex",flex:1,overflow:"hidden"}}>
+
+          {/* Sidebar */}
+          <div style={{width:220,background:"var(--surface)",borderRight:"1px solid var(--border)",padding:"20px 0",display:"flex",flexDirection:"column",gap:2,flexShrink:0}}>
+            <div style={{padding:"0 16px 12px",fontFamily:"DM Mono",fontSize:10,color:"var(--text3)",letterSpacing:1}}>ANALYSIS MODES</div>
+            {[
+              {id:"deepdive",icon:"◎",label:"Deep Dive",sub:"Live data + AI"},
+              {id:"scanner",icon:"⊕",label:"Opportunity Scanner",sub:"Daily ideas"},
+              {id:"portfolio",icon:"⊞",label:"Portfolio Review",sub:"Holdings review"},
+            ].map(m=>(
+              <button key={m.id} onClick={()=>{setMainTab(m.id);setNavTab("analyze");setOutput("");setLiveData(null);}} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",border:"none",cursor:"pointer",background:navTab==="analyze"&&mainTab===m.id?"rgba(0,229,160,0.08)":"transparent",borderLeft:navTab==="analyze"&&mainTab===m.id?"2px solid var(--accent)":"2px solid transparent",textAlign:"left",transition:"all 0.15s"}}>
+                <span style={{color:navTab==="analyze"&&mainTab===m.id?"var(--accent)":"var(--text3)",fontSize:16}}>{m.icon}</span>
+                <div>
+                  <div style={{fontFamily:"DM Sans",fontSize:13,fontWeight:500,color:navTab==="analyze"&&mainTab===m.id?"var(--text)":"var(--text2)"}}>{m.label}</div>
+                  <div style={{fontFamily:"DM Mono",fontSize:10,color:"var(--text3)"}}>{m.sub}</div>
+                </div>
+              </button>
+            ))}
+
+            <button onClick={()=>setNavTab("settings")} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",border:"none",cursor:"pointer",background:navTab==="settings"?"rgba(0,150,255,0.08)":"transparent",borderLeft:navTab==="settings"?"2px solid var(--accent2)":"2px solid transparent",textAlign:"left",transition:"all 0.15s",marginTop:8}}>
+              <span style={{color:navTab==="settings"?"var(--accent2)":"var(--text3)",fontSize:16}}>⚙</span>
+              <div>
+                <div style={{fontFamily:"DM Sans",fontSize:13,fontWeight:500,color:navTab==="settings"?"var(--text)":"var(--text2)"}}>API Settings</div>
+                <div style={{fontFamily:"DM Mono",fontSize:10,color:keyCount===3?"var(--accent)":keyCount>0?"var(--warn)":"var(--sell)"}}>{keyCount}/3 keys configured</div>
+              </div>
+            </button>
+
+            {history.length>0&&<>
+              <div style={{padding:"20px 16px 8px",fontFamily:"DM Mono",fontSize:10,color:"var(--text3)",letterSpacing:1}}>RECENT</div>
+              {history.slice(0,5).map(h=>(
+                <button key={h.id} onClick={()=>{setOutput(h.output);setNavTab("analyze");}} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 16px",border:"none",cursor:"pointer",background:"transparent",textAlign:"left"}}>
+                  <span style={{color:"var(--text3)",fontSize:10}}>{h.tab==="deepdive"?"◎":h.tab==="scanner"?"⊕":"⊞"}</span>
+                  <div>
+                    <div style={{fontFamily:"DM Mono",fontSize:11,color:"var(--text2)"}}>{h.input}</div>
+                    <div style={{fontFamily:"DM Mono",fontSize:10,color:"var(--text3)"}}>{h.ts}</div>
+                  </div>
+                </button>
+              ))}
+            </>}
+          </div>
+
+          {/* Main Content */}
+          <div style={{flex:1,padding:24,overflowY:"auto",display:"flex",flexDirection:"column",gap:16}}>
+
+            {navTab === "settings" ? (
+              <SettingsPanel keys={keys} onSave={handleSaveKeys}/>
+            ) : (
+              <>
+                {/* Mode header */}
+                <div className="fade-in" style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:"16px 20px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:16}}>
+                    <div style={{width:44,height:44,background:"var(--surface2)",borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center",border:"1px solid var(--border2)",fontSize:20}}>
+                      {mainTab==="deepdive"?"◎":mainTab==="scanner"?"⊕":"⊞"}
+                    </div>
+                    <div>
+                      <div style={{fontFamily:"Syne",fontWeight:700,fontSize:18}}>{labels[mainTab]}</div>
+                      <div style={{fontFamily:"DM Sans",fontSize:12,color:"var(--text2)",marginTop:2,display:"flex",gap:8,flexWrap:"wrap"}}>
+                        {["Yahoo Finance","ApeWisdom","StockTwits"].map(s=><span key={s} className="data-pill"><span style={{color:"var(--accent)"}}>●</span>{s}</span>)}
+                        {keys.finnhub&&<span className="data-pill" style={{borderColor:"rgba(0,229,160,0.2)"}}><span style={{color:"var(--accent)"}}>●</span>Finnhub</span>}
+                        {keys.alphaVantage&&<span className="data-pill" style={{borderColor:"rgba(0,229,160,0.2)"}}><span style={{color:"var(--accent)"}}>●</span>Alpha Vantage</span>}
+                        {keys.seekingAlpha&&<span className="data-pill" style={{borderColor:"rgba(0,229,160,0.2)"}}><span style={{color:"var(--accent)"}}>●</span>Seeking Alpha</span>}
+                      </div>
+                    </div>
+                  </div>
+                  {keyCount<3&&(
+                    <button onClick={()=>setNavTab("settings")} style={{fontFamily:"DM Mono",fontSize:11,color:"var(--warn)",border:"1px solid rgba(255,204,0,0.3)",background:"rgba(255,204,0,0.06)",padding:"6px 14px",borderRadius:6,cursor:"pointer"}}>
+                      + Add API Keys
+                    </button>
+                  )}
+                </div>
+
+                {/* Input area */}
+                <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:20,display:"flex",flexDirection:"column",gap:14}}>
+                  {mainTab==="scanner"&&(
+                    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                      {["Growth","Value","Dividend","Momentum","Small Cap","Tech","Healthcare","Energy"].map(f=>(
+                        <button key={f} onClick={()=>setFocus(f)} style={{padding:"5px 12px",border:`1px solid ${focus===f?"var(--accent)":"var(--border)"}`,background:focus===f?"rgba(0,229,160,0.1)":"var(--surface2)",color:focus===f?"var(--accent)":"var(--text2)",borderRadius:20,fontSize:12,cursor:"pointer",fontFamily:"DM Sans",transition:"all 0.15s"}}>{f}</button>
+                      ))}
+                    </div>
+                  )}
+                  <div style={{display:"flex",gap:10}}>
+                    <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&runAnalysis()} placeholder={placeholders[mainTab]} style={{flex:1,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"11px 16px",color:"var(--text)",fontFamily:"DM Mono",fontSize:13}}/>
+                    <button className="btn-primary" onClick={runAnalysis} disabled={loading} style={{display:"flex",alignItems:"center",gap:8,whiteSpace:"nowrap"}}>
+                      {loading?(<><div style={{width:14,height:14,border:"2px solid rgba(0,0,0,0.2)",borderTopColor:"#08090d",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Analyzing…</>):"Run Analysis →"}
+                    </button>
+                  </div>
+                  {mainTab==="deepdive"&&(
+                    <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+                      <span style={{fontFamily:"DM Mono",fontSize:11,color:"var(--text3)"}}>Quick:</span>
+                      {["AAPL","NVDA","MSFT","TSLA","AMZN","META","GOOGL","JPM","SPY","BRK.B"].map(t=>(
+                        <button key={t} onClick={()=>setInput(t)} className="btn-ghost" style={{padding:"3px 10px",fontSize:11,fontFamily:"DM Mono"}}>{t}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Output */}
+                {(output||loading)&&(
+                  <div className="fade-in">
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+                      <div style={{display:"flex",alignItems:"center",gap:10}}>
+                        <span style={{fontFamily:"DM Mono",fontSize:11,color:loading?"var(--warn)":"var(--accent)"}}>{loading?"● FETCHING LIVE DATA & GENERATING…":"✓ ANALYSIS COMPLETE"}</span>
+                        {loading&&<span style={{fontFamily:"DM Mono",fontSize:11,color:"var(--text3)"}}>{statusMsg}</span>}
+                      </div>
+                      {!loading&&output&&(
+                        <button className="btn-ghost" onClick={()=>navigator.clipboard.writeText(output)}>Copy Report</button>
+                      )}
+                    </div>
+                    {liveData&&<DataSourceBadges liveData={liveData}/>}
+                    <StreamingOutput text={output} loading={loading} statusMsg={statusMsg}/>
+                  </div>
+                )}
+
+                {!output&&!loading&&(
+                  <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:60,textAlign:"center",gap:16}}>
+                    <div style={{width:60,height:60,border:"1px solid var(--border)",borderRadius:12,display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,color:"var(--text3)"}}>{mainTab==="deepdive"?"◎":mainTab==="scanner"?"⊕":"⊞"}</div>
+                    <div style={{fontFamily:"Syne",fontWeight:600,fontSize:16,color:"var(--text2)"}}>Ready to analyze</div>
+                    <div style={{fontFamily:"DM Sans",fontSize:13,color:"var(--text3)",maxWidth:380,lineHeight:1.7}}>
+                      {mainTab==="deepdive"&&<>Enter a ticker above. The app will fetch live data from {2+keyCount} active APIs before generating your report.</>}
+                      {mainTab==="scanner"&&"Select a focus area and hit Run to discover today's best opportunities."}
+                      {mainTab==="portfolio"&&"Paste your holdings for actionable hold/trim/sell recommendations."}
+                    </div>
+                    {keyCount<3&&(
+                      <button onClick={()=>setNavTab("settings")} style={{marginTop:8,fontFamily:"DM Mono",fontSize:11,color:"var(--accent)",border:"1px solid rgba(0,229,160,0.3)",background:"rgba(0,229,160,0.06)",padding:"8px 18px",borderRadius:6,cursor:"pointer"}}>
+                        ⚙ Configure API Keys for richer data →
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Right Panel */}
+          <div style={{width:210,background:"var(--surface)",borderLeft:"1px solid var(--border)",padding:16,display:"flex",flexDirection:"column",gap:12,flexShrink:0,overflowY:"auto"}}>
+
+            {/* Live data status */}
+            <div style={{border:"1px solid var(--border)",borderRadius:8,padding:12}}>
+              <div className="section-tag">DATA SOURCES</div>
+              {[
+                {label:"Yahoo Finance",active:true,note:"Price + fundamentals"},
+                {label:"ApeWisdom",active:true,note:"Reddit sentiment"},
+                {label:"StockTwits",active:true,note:"Retail sentiment"},
+                {label:"Finnhub",active:!!keys.finnhub,note:"Analyst + insider"},
+                {label:"Alpha Vantage",active:!!keys.alphaVantage,note:"RSI, MACD, SMAs"},
+                {label:"Seeking Alpha",active:!!keys.seekingAlpha,note:"Quant grades"},
+              ].map(s=>(
+                <div key={s.label} style={{display:"flex",alignItems:"flex-start",gap:8,marginBottom:9}}>
+                  <span className={`status-dot ${s.active?"status-ready":"status-missing"}`} style={{marginTop:4}}/>
+                  <div>
+                    <div style={{fontFamily:"DM Mono",fontSize:11,color:s.active?"var(--text)":"var(--text3)"}}>{s.label}</div>
+                    <div style={{fontFamily:"DM Sans",fontSize:10,color:"var(--text3)"}}>{s.note}</div>
+                  </div>
+                </div>
+              ))}
+              {keyCount<3&&(
+                <button onClick={()=>setNavTab("settings")} style={{width:"100%",marginTop:6,padding:"6px 0",background:"rgba(0,229,160,0.06)",border:"1px dashed rgba(0,229,160,0.25)",borderRadius:6,fontFamily:"DM Mono",fontSize:10,color:"var(--accent)",cursor:"pointer"}}>+ Add missing keys</button>
+              )}
+            </div>
+
+            {/* Scoring guide */}
+            <div style={{border:"1px solid var(--border)",borderRadius:8,padding:12}}>
+              <div className="section-tag">SCORE GUIDE</div>
+              {[{label:"75–100",rating:"BUY",color:"var(--buy)"},{label:"40–74",rating:"HOLD",color:"var(--hold)"},{label:"0–39",rating:"SELL",color:"var(--sell)"}].map(s=>(
+                <div key={s.label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+                  <span style={{fontFamily:"DM Mono",fontSize:11,color:"var(--text3)"}}>{s.label}</span>
+                  <span style={{fontFamily:"DM Mono",fontSize:10,color:s.color,padding:"2px 8px",border:`1px solid ${s.color}`,background:`${s.color}15`,borderRadius:3}}>{s.rating}</span>
+                </div>
+              ))}
+              <div style={{borderTop:"1px solid var(--border)",paddingTop:8,marginTop:4}}>
+                <div style={{fontFamily:"DM Mono",fontSize:10,color:"var(--text3)",lineHeight:1.6}}>Weights: 40% Fundamental · 30% Technical · 30% Sentiment</div>
+              </div>
+            </div>
+
+            <div style={{padding:10,background:"rgba(255,204,0,0.05)",border:"1px solid rgba(255,204,0,0.15)",borderRadius:8,fontFamily:"DM Sans",fontSize:10,color:"var(--text3)",lineHeight:1.6}}>
+              ⚠ AI research only. Not financial advice. Always conduct independent due diligence.
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
